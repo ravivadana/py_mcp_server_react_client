@@ -1,0 +1,21 @@
+[project]
+name = "py-mcp-server-react-client"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { email = "ravi.vadana@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "mcp[cli]>=2.3.0",
+    "starlette>=1.10.0",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+py-mcp-server-react-client = "py_mcp_server_react_client:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
