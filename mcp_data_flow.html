@@ -1,0 +1,2126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCP Architecture, Why It Matters & Bidirectional Data Flow</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-border: #cbd5e1;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --mcp-bg: #e8f3ff;
+      --mcp-border: #2563eb;
+      --mcp-glow: rgba(37, 99, 235, 0.25);
+      --wire: #94a3b8;
+      --packet-req: #2563eb;
+      --packet-res: #10b981;
+      --danger: #ef4444;
+      --danger-soft: #fef2f2;
+      --danger-border: #fecaca;
+      --provider-accent: #16a34a;
+      --provider-soft: #f0fdf4;
+      --provider-border: #bbf7d0;
+      --amber: #d97706;
+      --badge-bg: #f1f5f9;
+      --shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
+      --accent-soft: #eff6ff;
+      --accent-text: #1d4ed8;
+    }
+
+    body.dark {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-border: #334155;
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --mcp-bg: #172554;
+      --mcp-border: #3b82f6;
+      --mcp-glow: rgba(59, 130, 246, 0.35);
+      --wire: #475569;
+      --packet-req: #60a5fa;
+      --packet-res: #34d399;
+      --danger: #f87171;
+      --danger-soft: #450a0a;
+      --danger-border: #7f1d1d;
+      --provider-accent: #4ade80;
+      --provider-soft: #052e16;
+      --provider-border: #166534;
+      --amber: #fbbf24;
+      --badge-bg: #0f172a;
+      --shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.45);
+      --accent-soft: #1e3a8a;
+      --accent-text: #bfdbfe;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background-color: var(--bg);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 20px 52px;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Top Bar */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .title-group h1 {
+      font-size: 1.65rem;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+
+    .title-group p {
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--surface-border);
+      background: var(--surface);
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:hover {
+      border-color: var(--mcp-border);
+      transform: translateY(-1px);
+    }
+
+    button.active {
+      background: var(--mcp-border);
+      border-color: var(--mcp-border);
+      color: #ffffff;
+    }
+
+    /* Intro / USB-C Section */
+    .intro-card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 26px 28px;
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 28px;
+      align-items: center;
+    }
+
+    .pill {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      margin-bottom: 10px;
+    }
+
+    .pill.danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border: 1px solid var(--danger-border);
+    }
+
+    .pill.success {
+      background: var(--provider-soft);
+      color: var(--provider-accent);
+      border: 1px solid var(--provider-border);
+    }
+
+    .intro-text h2 {
+      font-size: 1.35rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+
+    .intro-text p {
+      font-size: 0.96rem;
+      line-height: 1.6;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }
+
+    .intro-text p strong {
+      color: var(--text-primary);
+    }
+
+    .analogy-points {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .point-box {
+      background: var(--badge-bg);
+      border: 1px solid var(--surface-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .point-box h3 {
+      font-size: 0.85rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: var(--text-primary);
+    }
+
+    .point-box p {
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--text-secondary);
+      margin-bottom: 0;
+    }
+
+    /* USB-C Visual Card */
+    .usbc-visual {
+      background: var(--badge-bg);
+      border: 1px dashed var(--surface-border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .usbc-visual svg {
+      width: 100%;
+      max-width: 420px;
+      height: auto;
+    }
+
+    .usbc-caption {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-align: center;
+    }
+
+    /* Why Does MCP Matter? Section */
+    .why-card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 26px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .why-header h2 {
+      font-size: 1.35rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .why-header p {
+      font-size: 0.94rem;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      max-width: 820px;
+    }
+
+    .why-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1.2fr;
+      gap: 24px;
+      align-items: stretch;
+    }
+
+    .challenge-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .challenge-item {
+      background: var(--badge-bg);
+      border: 1px solid var(--surface-border);
+      border-left: 3.5px solid var(--danger);
+      border-radius: 10px;
+      padding: 13px 14px;
+    }
+
+    .challenge-item h3 {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .challenge-item p {
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .spaghetti-box {
+      background: var(--badge-bg);
+      border: 1px solid var(--danger-border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .spaghetti-box-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--danger);
+    }
+
+    .spaghetti-box svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .spaghetti-wire {
+      fill: none;
+      stroke: var(--danger);
+      stroke-width: 1.9;
+      stroke-dasharray: 5 7;
+      opacity: 0.55;
+      animation: dashMove 1.8s linear infinite;
+    }
+
+    .paused .spaghetti-wire {
+      animation-play-state: paused;
+    }
+
+    /* Detailed MCP Architecture Section */
+    .arch-card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 26px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .arch-header h2 {
+      font-size: 1.35rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .arch-header p {
+      font-size: 0.94rem;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      max-width: 860px;
+    }
+
+    .arch-diagram-wrap {
+      background: var(--badge-bg);
+      border: 1px solid var(--surface-border);
+      border-radius: 14px;
+      padding: 16px;
+      overflow: hidden;
+    }
+
+    .arch-wire {
+      fill: none;
+      stroke: var(--amber);
+      stroke-width: 2.3;
+      stroke-dasharray: 6 6;
+      opacity: 0.85;
+      animation: dashMove 1.4s linear infinite;
+    }
+
+    .arch-wire.protocol {
+      stroke: var(--mcp-border);
+      stroke-width: 3;
+      stroke-dasharray: 8 6;
+    }
+
+    .paused .arch-wire {
+      animation-play-state: paused;
+    }
+
+    .arch-components {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    .arch-comp-box {
+      background: var(--badge-bg);
+      border: 1px solid var(--surface-border);
+      border-top: 3.5px solid var(--mcp-border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .arch-comp-box.server { border-top-color: var(--provider-accent); }
+    .arch-comp-box.client { border-top-color: var(--amber); }
+    .arch-comp-box.provider { border-top-color: #ea580c; }
+
+    .arch-comp-box h3 {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 5px;
+    }
+
+    .arch-comp-box p {
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+
+    /* Section 5: Workflow & Primitives Architecture */
+    .workflow-card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 26px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .workflow-header h2 {
+      font-size: 1.35rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .workflow-header p {
+      font-size: 0.94rem;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      max-width: 900px;
+    }
+
+    .workflow-diagram-wrap {
+      background: var(--badge-bg);
+      border: 1px solid var(--surface-border);
+      border-radius: 14px;
+      padding: 16px;
+      overflow: hidden;
+    }
+
+    .wf-wire-purple {
+      fill: none;
+      stroke: #a855f7;
+      stroke-width: 2.3;
+      stroke-dasharray: 6 6;
+      animation: dashMove 1.4s linear infinite;
+    }
+
+    .wf-wire-orange {
+      fill: none;
+      stroke: #f97316;
+      stroke-width: 2.3;
+      stroke-dasharray: 6 6;
+      animation: dashMove 1.4s linear infinite;
+    }
+
+    .wf-wire-green {
+      fill: none;
+      stroke: #22c55e;
+      stroke-width: 2.3;
+      stroke-dasharray: 6 6;
+      animation: dashMove 1.4s linear infinite;
+    }
+
+    .wf-wire-yellow {
+      fill: none;
+      stroke: #eab308;
+      stroke-width: 2.4;
+      stroke-dasharray: 7 6;
+      animation: dashMove 1.6s linear infinite;
+    }
+
+    .paused .wf-wire-purple,
+    .paused .wf-wire-orange,
+    .paused .wf-wire-green,
+    .paused .wf-wire-yellow {
+      animation-play-state: paused;
+    }
+
+    .step-badge {
+      font-size: 12px;
+      font-weight: 800;
+      fill: #ffffff;
+    }
+
+    .primitives-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .primitive-box {
+      background: var(--badge-bg);
+      border: 1px solid var(--surface-border);
+      border-top: 3.5px solid var(--mcp-border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .primitive-box.tools { border-top-color: #22c55e; }
+    .primitive-box.resources { border-top-color: #a855f7; }
+    .primitive-box.prompts { border-top-color: #f97316; }
+
+    .primitive-box h3 {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 5px;
+    }
+
+    .primitive-box p {
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .step-flow-list {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+
+    .workflow-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--badge-bg);
+      border: 1px solid var(--surface-border);
+    }
+
+    .workflow-step-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .wf-step-btn {
+      font-size: 0.78rem;
+      padding: 6px 11px;
+      border-radius: 999px;
+    }
+
+    .workflow-status {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .wf-wire-active {
+      opacity: 1 !important;
+      stroke-width: 3.4 !important;
+      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.55));
+    }
+
+    .wf-wire-dim {
+      opacity: 0.22 !important;
+    }
+
+    .step-card.active-step {
+      border-color: var(--mcp-border);
+      box-shadow: 0 0 0 2px var(--mcp-glow);
+      transform: translateY(-2px);
+    }
+
+    .step-card {
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .step-card .step-num {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      margin-bottom: 6px;
+    }
+
+    .step-card h4 {
+      font-size: 0.86rem;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .step-card p {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    @media (max-width: 960px) {
+      .primitives-grid,
+      .step-flow-list {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 640px) {
+      .primitives-grid,
+      .step-flow-list {
+        grid-template-columns: 1fr;
+      }
+    }
+
+
+    /* Section 6: Sample Weather MCP Server Implementation */
+    .sample-card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 26px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .sample-header h2 {
+      font-size: 1.35rem;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+
+    .sample-header p {
+      font-size: 0.94rem;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      max-width: 920px;
+    }
+
+    .sample-grid {
+      display: grid;
+      grid-template-columns: 0.95fr 1.35fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .tree-box, .code-box {
+      background: var(--badge-bg);
+      border: 1px solid var(--surface-border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .box-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--surface-border);
+      background: var(--surface);
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .copy-btn {
+      font-size: 0.75rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    pre.code-block {
+      margin: 0;
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.78rem;
+      line-height: 1.55;
+      color: var(--text-primary);
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .steps-timeline {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .e2e-step {
+      background: var(--badge-bg);
+      border: 1px solid var(--surface-border);
+      border-left: 3.5px solid var(--mcp-border);
+      border-radius: 10px;
+      padding: 13px 14px;
+    }
+
+    .e2e-step .num {
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      color: var(--accent-text);
+      margin-bottom: 4px;
+    }
+
+    .e2e-step h3 {
+      font-size: 0.88rem;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+
+    .e2e-step p {
+      font-size: 0.79rem;
+      line-height: 1.45;
+      color: var(--text-secondary);
+    }
+
+    .e2e-step code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.75rem;
+      background: var(--surface);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--surface-border);
+    }
+
+    .simulator-box {
+      background: var(--badge-bg);
+      border: 1px solid var(--surface-border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .sim-input {
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      width: 110px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--surface-border);
+      background: var(--surface);
+      color: var(--text-primary);
+    }
+
+    .sim-output {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 10px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      color: var(--text-primary);
+    }
+
+    @media (max-width: 960px) {
+      .sample-grid { grid-template-columns: 1fr; }
+      .steps-timeline { grid-template-columns: 1fr; }
+    }
+
+    /* Section Label */
+    .section-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: -10px;
+    }
+
+    .section-header h2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .section-header span {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    /* Diagram Card */
+    .diagram-card {
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 20px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .node-box {
+      fill: var(--surface);
+      stroke: var(--surface-border);
+      stroke-width: 1.8;
+      rx: 12;
+      ry: 12;
+      transition: stroke 0.25s ease, fill 0.25s ease, filter 0.25s ease;
+      cursor: pointer;
+    }
+
+    .node-group:hover .node-box,
+    .node-group.selected .node-box {
+      stroke: var(--mcp-border);
+      stroke-width: 2.5;
+      filter: drop-shadow(0 6px 14px var(--mcp-glow));
+    }
+
+    .mcp-box {
+      fill: var(--mcp-bg);
+      stroke: var(--mcp-border);
+      stroke-width: 2.2;
+      rx: 16;
+      ry: 16;
+      filter: drop-shadow(0 0 18px var(--mcp-glow));
+      animation: mcpPulse 3s ease-in-out infinite;
+    }
+
+    @keyframes mcpPulse {
+      0%, 100% { filter: drop-shadow(0 0 12px var(--mcp-glow)); }
+      50% { filter: drop-shadow(0 0 26px var(--mcp-glow)); }
+    }
+
+    .node-title {
+      font-size: 16px;
+      font-weight: 700;
+      fill: var(--text-primary);
+      pointer-events: none;
+    }
+
+    .node-sub {
+      font-size: 13px;
+      fill: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    .mcp-title {
+      font-size: 26px;
+      font-weight: 800;
+      fill: var(--mcp-border);
+      letter-spacing: 0.03em;
+    }
+
+    .mcp-sub {
+      font-size: 15px;
+      font-weight: 500;
+      fill: var(--text-primary);
+    }
+
+    .col-label {
+      font-size: 13px;
+      font-weight: 600;
+      fill: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .flow-label {
+      font-size: 11.5px;
+      font-weight: 500;
+      fill: var(--text-secondary);
+    }
+
+    .wire {
+      fill: none;
+      stroke: var(--wire);
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: stroke 0.25s ease, opacity 0.25s ease;
+    }
+
+    .wire.highlight {
+      stroke: var(--mcp-border);
+      stroke-width: 3;
+    }
+
+    .wire.dim {
+      opacity: 0.2;
+    }
+
+    .dash-overlay {
+      fill: none;
+      stroke: var(--mcp-border);
+      stroke-width: 2.2;
+      stroke-dasharray: 6 10;
+      stroke-linecap: round;
+      opacity: 0.45;
+      animation: dashMove 1.4s linear infinite;
+    }
+
+    .dash-overlay.reverse {
+      stroke: var(--packet-res);
+      animation: dashMoveRev 1.4s linear infinite;
+    }
+
+    .paused .dash-overlay {
+      animation-play-state: paused;
+    }
+
+    @keyframes dashMove {
+      to { stroke-dashoffset: -32; }
+    }
+
+    @keyframes dashMoveRev {
+      to { stroke-dashoffset: 32; }
+    }
+
+    .usbc-plug-anim {
+      animation: plugSlide 2.6s ease-in-out infinite;
+    }
+
+    .paused .usbc-plug-anim {
+      animation-play-state: paused;
+    }
+
+    @keyframes plugSlide {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(6px); }
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--surface-border);
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    .legend-items {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      align-items: center;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .dot.req { background: var(--packet-req); }
+    .dot.res { background: var(--packet-res); }
+    .dot.err { background: var(--danger); }
+
+    #status-info {
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    @media (max-width: 960px) {
+      .intro-card,
+      .why-grid {
+        grid-template-columns: 1fr;
+      }
+      .analogy-points {
+        grid-template-columns: 1fr;
+      }
+      .arch-components {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 640px) {
+      body { padding: 14px; }
+      .diagram-card, .intro-card, .why-card, .arch-card { padding: 16px; }
+      .challenge-list, .arch-components { grid-template-columns: 1fr; }
+      .title-group h1 { font-size: 1.3rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Header & Controls -->
+    <div class="header">
+      <div class="title-group">
+        <h1>MCP — Model Context Protocol</h1>
+        <p>Understanding the universal connector for AI, why it matters, its detailed architecture, and live bidirectional data flow</p>
+      </div>
+      <div class="controls">
+        <button id="togglePlay" class="active">Pause</button>
+        <button id="speedSlow">0.5×</button>
+        <button id="speedNormal" class="active">1×</button>
+        <button id="speedFast">2×</button>
+        <button id="themeToggle">Dark Mode</button>
+      </div>
+    </div>
+
+    <!-- What is MCP: USB-C Analogy Section -->
+    <section class="intro-card" aria-label="What is MCP">
+      <div class="intro-text">
+        <span class="pill">What is MCP?</span>
+        <h2>1. Think of MCP like a USB-C port for AI applications</h2>
+        <p>
+          Just as <strong>USB-C</strong> gives laptops and phones one standardized port to connect to monitors, chargers, and hard drives without messy proprietary cables, the <strong>Model Context Protocol (MCP)</strong> provides one open standard for AI apps to connect to databases, code repositories, and external tools.
+        </p>
+        <div class="analogy-points">
+          <div class="point-box">
+            <h3>Before MCP</h3>
+            <p>Custom, fragile glue code for every AI app &amp; tool pair (N × M integrations).</p>
+          </div>
+          <div class="point-box">
+            <h3>With MCP</h3>
+            <p>Build an MCP server once, plug it into Claude, VS Code, or any MCP client.</p>
+          </div>
+          <div class="point-box">
+            <h3>Two-Way Flow</h3>
+            <p>AI sends tool calls &amp; queries; data sources return live context securely.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Animated USB-C Analogy Illustration -->
+      <div class="usbc-visual" id="usbcCard">
+        <svg viewBox="0 0 420 175" xmlns="http://www.w3.org/2000/svg">
+          <rect x="14" y="45" width="96" height="86" rx="12" fill="var(--surface)" stroke="var(--surface-border)" stroke-width="2" />
+          <text x="62" y="83" text-anchor="middle" font-size="13" font-weight="700" fill="var(--text-primary)">AI App</text>
+          <text x="62" y="102" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">Claude / IDE</text>
+          <rect x="106" y="75" width="14" height="26" rx="4" fill="var(--mcp-border)" />
+          <g class="usbc-plug-anim">
+            <rect x="126" y="79" width="22" height="18" rx="3" fill="var(--surface-border)" stroke="var(--mcp-border)" stroke-width="1.5" />
+            <rect x="146" y="73" width="38" height="30" rx="6" fill="var(--mcp-bg)" stroke="var(--mcp-border)" stroke-width="2" />
+            <text x="165" y="92" text-anchor="middle" font-size="10" font-weight="800" fill="var(--mcp-border)">MCP</text>
+          </g>
+          <path d="M 190 88 L 228 88 Q 246 88 246 70 L 246 42 Q 246 28 264 28 L 292 28" fill="none" stroke="var(--mcp-border)" stroke-width="2.4" stroke-dasharray="5 5" class="dash-overlay" style="opacity:0.8" />
+          <path d="M 190 88 L 292 88" fill="none" stroke="var(--mcp-border)" stroke-width="2.4" stroke-dasharray="5 5" class="dash-overlay" style="opacity:0.8" />
+          <path d="M 190 88 L 228 88 Q 246 88 246 106 L 246 134 Q 246 148 264 148 L 292 148" fill="none" stroke="var(--mcp-border)" stroke-width="2.4" stroke-dasharray="5 5" class="dash-overlay" style="opacity:0.8" />
+          <rect x="292" y="12" width="114" height="34" rx="8" fill="var(--surface)" stroke="var(--surface-border)" stroke-width="1.8" />
+          <text x="349" y="33" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">LocalDB / Files</text>
+          <rect x="292" y="71" width="114" height="34" rx="8" fill="var(--surface)" stroke="var(--surface-border)" stroke-width="1.8" />
+          <text x="349" y="92" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">Git / Dev Tools</text>
+          <rect x="292" y="130" width="114" height="34" rx="8" fill="var(--surface)" stroke="var(--surface-border)" stroke-width="1.8" />
+          <text x="349" y="151" text-anchor="middle" font-size="11.5" font-weight="600" fill="var(--text-primary)">Slack / APIs</text>
+        </svg>
+        <div class="usbc-caption">One universal connector — plug in any data source or tool</div>
+      </div>
+    </section>
+
+
+    <!-- Why Does MCP Matter? Section -->
+    <section class="why-card" id="whyCard" aria-label="Why Does MCP Matter">
+      <div class="why-header">
+        <span class="pill danger">Why Does MCP Matter?</span>
+        <h2>2. Why Does MCP Matter: Fragmented AI Integrations Without MCP</h2>
+        <p>
+          Without a shared standard, connecting AI applications to external databases and tools requires building <strong>custom, one-off integrations</strong> for every single combination. Every app speaks a different dialect, uses different authentication, and breaks whenever an external API changes.
+        </p>
+      </div>
+
+      <div class="why-grid">
+        <div class="challenge-list">
+          <div class="challenge-item">
+            <h3>1. The N × M Integration Trap</h3>
+            <p>Connecting 3 AI apps to 3 external tools requires 9 separate custom integrations. Add a new tool or AI client and maintenance explodes.</p>
+          </div>
+          <div class="challenge-item">
+            <h3>2. Brittle Glue Code</h3>
+            <p>Each connector relies on bespoke prompt schemas, custom parsing, and manual error handling that frequently break when APIs update.</p>
+          </div>
+          <div class="challenge-item">
+            <h3>3. Inconsistent Security</h3>
+            <p>API keys, database credentials, and permissions are scattered across apps instead of following one consistent, auditable protocol.</p>
+          </div>
+          <div class="challenge-item">
+            <h3>4. No Reusability</h3>
+            <p>A Git or LocalDB integration written for one chat app can’t be dropped into VS Code or another AI agent without rewriting it.</p>
+          </div>
+        </div>
+
+        <!-- Animated N x M Spaghetti Data Flow Diagram -->
+        <div class="spaghetti-box">
+          <div class="spaghetti-box-top">
+            <span>WITHOUT MCP: N × M Custom Connections</span>
+            <span class="legend-item" style="font-size:0.75rem; color:var(--danger);"><span class="dot err"></span> Custom Glue Code</span>
+          </div>
+          <svg id="spaghettiSvg" viewBox="0 0 540 240" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <path id="sp-0-0" d="M 140 42 C 230 42, 310 42, 400 42" />
+              <path id="sp-0-1" d="M 140 42 C 235 42, 305 120, 400 120" />
+              <path id="sp-0-2" d="M 140 42 C 245 42, 295 198, 400 198" />
+              <path id="sp-1-0" d="M 140 120 C 235 120, 305 42, 400 42" />
+              <path id="sp-1-1" d="M 140 120 C 230 120, 310 120, 400 120" />
+              <path id="sp-1-2" d="M 140 120 C 235 120, 305 198, 400 198" />
+              <path id="sp-2-0" d="M 140 198 C 245 198, 295 42, 400 42" />
+              <path id="sp-2-1" d="M 140 198 C 235 198, 305 120, 400 120" />
+              <path id="sp-2-2" d="M 140 198 C 230 198, 310 198, 400 198" />
+            </defs>
+
+            <g>
+              <use href="#sp-0-0" class="spaghetti-wire" />
+              <use href="#sp-0-1" class="spaghetti-wire" />
+              <use href="#sp-0-2" class="spaghetti-wire" />
+              <use href="#sp-1-0" class="spaghetti-wire" />
+              <use href="#sp-1-1" class="spaghetti-wire" />
+              <use href="#sp-1-2" class="spaghetti-wire" />
+              <use href="#sp-2-0" class="spaghetti-wire" />
+              <use href="#sp-2-1" class="spaghetti-wire" />
+              <use href="#sp-2-2" class="spaghetti-wire" />
+            </g>
+
+            <g id="spaghettiPackets"></g>
+
+            <g transform="translate(270, 120)">
+              <rect x="-54" y="-17" width="108" height="34" rx="17" fill="var(--surface)" stroke="var(--danger)" stroke-width="1.6" />
+              <text x="0" y="4" text-anchor="middle" font-size="11" font-weight="800" fill="var(--danger)">9 Custom APIs</text>
+            </g>
+
+            <g transform="translate(12, 18)">
+              <rect width="128" height="48" rx="10" fill="var(--surface)" stroke="var(--surface-border)" stroke-width="1.6" />
+              <text x="64" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">Claude Desktop</text>
+            </g>
+            <g transform="translate(12, 96)">
+              <rect width="128" height="48" rx="10" fill="var(--surface)" stroke="var(--surface-border)" stroke-width="1.6" />
+              <text x="64" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">VS Code</text>
+            </g>
+            <g transform="translate(12, 174)">
+              <rect width="128" height="48" rx="10" fill="var(--surface)" stroke="var(--surface-border)" stroke-width="1.6" />
+              <text x="64" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">Other AI Apps</text>
+            </g>
+
+            <g transform="translate(400, 18)">
+              <rect width="128" height="48" rx="10" fill="var(--surface)" stroke="var(--surface-border)" stroke-width="1.6" />
+              <text x="64" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">LocalDB / SQL</text>
+            </g>
+            <g transform="translate(400, 96)">
+              <rect width="128" height="48" rx="10" fill="var(--surface)" stroke="var(--surface-border)" stroke-width="1.6" />
+              <text x="64" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">Git / Sentry</text>
+            </g>
+            <g transform="translate(400, 174)">
+              <rect width="128" height="48" rx="10" fill="var(--surface)" stroke="var(--surface-border)" stroke-width="1.6" />
+              <text x="64" y="29" text-anchor="middle" font-size="12" font-weight="700" fill="var(--text-primary)">Slack / Maps</text>
+            </g>
+          </svg>
+          <div class="usbc-caption" style="color:var(--text-secondary);">Every AI app needs custom code for every single external source</div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- Data Flow Diagram Section -->
+    <div class="section-header">
+      <h2>3. With MCP: Live Bidirectional Data Flow</h2>
+      <span>Interactive architecture diagram — click any node to isolate its connection</span>
+    </div>
+
+    <div class="diagram-card" id="canvasCard">
+      <svg id="mcpSvg" viewBox="0 0 1120 460" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrowGray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--wire)" />
+          </marker>
+          <filter id="packetGlow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="2.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+
+          <path id="path-chat" d="M 300 84 L 350 84 Q 368 84 368 102 L 368 152 Q 368 170 386 170 L 420 170" />
+          <path id="path-ide" d="M 300 220 L 420 220" />
+          <path id="path-other" d="M 300 356 L 350 356 Q 368 356 368 338 L 368 288 Q 368 270 386 270 L 420 270" />
+
+          <path id="path-db" d="M 700 170 L 734 170 Q 752 170 752 152 L 752 102 Q 752 84 770 84 L 820 84" />
+          <path id="path-dev" d="M 700 220 L 820 220" />
+          <path id="path-prod" d="M 700 270 L 734 270 Q 752 270 752 288 L 752 338 Q 752 356 770 356 L 820 356" />
+        </defs>
+
+        <g id="wires">
+          <use href="#path-chat" id="wire-chat" class="wire" marker-start="url(#arrowGray)" marker-end="url(#arrowGray)" />
+          <use href="#path-ide" id="wire-ide" class="wire" marker-start="url(#arrowGray)" marker-end="url(#arrowGray)" />
+          <use href="#path-other" id="wire-other" class="wire" marker-start="url(#arrowGray)" marker-end="url(#arrowGray)" />
+          <use href="#path-db" id="wire-db" class="wire" marker-start="url(#arrowGray)" marker-end="url(#arrowGray)" />
+          <use href="#path-dev" id="wire-dev" class="wire" marker-start="url(#arrowGray)" marker-end="url(#arrowGray)" />
+          <use href="#path-prod" id="wire-prod" class="wire" marker-start="url(#arrowGray)" marker-end="url(#arrowGray)" />
+
+          <use href="#path-chat" class="dash-overlay" />
+          <use href="#path-ide" class="dash-overlay" />
+          <use href="#path-other" class="dash-overlay" />
+          <use href="#path-db" class="dash-overlay reverse" />
+          <use href="#path-dev" class="dash-overlay reverse" />
+          <use href="#path-prod" class="dash-overlay reverse" />
+        </g>
+
+        <g id="packets"></g>
+
+        <!-- CENTER HUB: MCP -->
+        <g id="node-mcp" transform="translate(420, 120)">
+          <rect class="mcp-box" width="280" height="200" />
+          <g transform="translate(140, 56)" fill="none" stroke="var(--mcp-border)" stroke-width="2">
+            <circle cx="0" cy="0" r="18" opacity="0.25" />
+            <circle cx="0" cy="0" r="11" opacity="0.6" />
+            <circle cx="0" cy="0" r="4" fill="var(--mcp-border)" />
+            <line x1="-22" y1="0" x2="-11" y2="0" stroke-linecap="round" />
+            <line x1="11" y1="0" x2="22" y2="0" stroke-linecap="round" />
+            <line x1="0" y1="-22" x2="0" y2="-11" stroke-linecap="round" />
+            <line x1="0" y1="11" x2="0" y2="22" stroke-linecap="round" />
+          </g>
+          <text x="140" y="114" text-anchor="middle" class="mcp-title">MCP</text>
+          <text x="140" y="142" text-anchor="middle" class="mcp-sub">Standardized protocol</text>
+          <text x="140" y="166" text-anchor="middle" class="flow-label">JSON-RPC 2.0 • Tools • Resources</text>
+        </g>
+
+        <!-- LEFT COLUMN: AI APPLICATIONS -->
+        <g class="node-group" data-node="chat" transform="translate(20, 34)">
+          <rect class="node-box" width="280" height="100" />
+          <g transform="translate(24, 24)">
+            <rect width="52" height="52" rx="12" fill="#d97757" fill-opacity="0.14" />
+            <g transform="translate(26, 26)" stroke="#d97757" stroke-width="3.2" stroke-linecap="round">
+              <line x1="0" y1="-13" x2="0" y2="13" />
+              <line x1="-13" y1="0" x2="13" y2="0" />
+              <line x1="-9" y1="-9" x2="9" y2="9" />
+              <line x1="9" y1="-9" x2="-9" y2="9" />
+              <circle cx="0" cy="0" r="3" fill="#d97757" stroke="none" />
+            </g>
+          </g>
+          <text x="90" y="46" class="node-title">Chat interface</text>
+          <text x="90" y="68" class="node-sub">Claude Desktop, LibreChat</text>
+        </g>
+
+        <g class="node-group" data-node="ide" transform="translate(20, 170)">
+          <rect class="node-box" width="280" height="100" />
+          <g transform="translate(24, 24)">
+            <rect width="52" height="52" rx="12" fill="#007acc" fill-opacity="0.12" />
+            <g transform="translate(10, 10) scale(1.33)">
+              <path d="M18 2 L8 11 L3 7.2 L1 8.8 L5.2 12 L1 15.2 L3 16.8 L8 13 L18 22 L23 19.6 L23 4.4 Z" fill="#007acc" />
+              <path d="M18 6.8 L11.2 12 L18 17.2 Z" fill="#ffffff" />
+            </g>
+          </g>
+          <text x="90" y="46" class="node-title">IDEs and code editors</text>
+          <text x="90" y="68" class="node-sub">VS Code, Claude Code, Goose</text>
+        </g>
+
+        <g class="node-group" data-node="other" transform="translate(20, 306)">
+          <rect class="node-box" width="280" height="100" />
+          <g transform="translate(24, 24)">
+            <rect width="52" height="52" rx="12" fill="#8b5cf6" fill-opacity="0.12" />
+            <path d="M26 11 L29.5 22.5 L41 26 L29.5 29.5 L26 41 L22.5 29.5 L11 26 L22.5 22.5 Z" fill="#8b5cf6" />
+          </g>
+          <text x="90" y="46" class="node-title">Other AI applications</text>
+          <text x="90" y="68" class="node-sub">5ire, Superinterface</text>
+        </g>
+
+        <!-- RIGHT COLUMN: DATA SOURCES AND TOOLS -->
+        <g class="node-group" data-node="db" transform="translate(820, 34)">
+          <rect class="node-box" width="280" height="100" />
+          <g transform="translate(24, 24)">
+            <rect width="52" height="52" rx="12" fill="#0f766e" fill-opacity="0.12" />
+            <g transform="translate(13, 10)" fill="none" stroke="#0f766e" stroke-width="2.2">
+              <ellipse cx="13" cy="6" rx="11" ry="4.5" fill="#0f766e" fill-opacity="0.2" />
+              <path d="M2 6 v8 c0 2.5 4.9 4.5 11 4.5 s11-2 11-4.5 v-8" />
+              <path d="M2 14 v8 c0 2.5 4.9 4.5 11 4.5 s11-2 11-4.5 v-8" />
+              <path d="M2 22 v4 c0 2.5 4.9 4.5 11 4.5 s11-2 11-4.5 v-4" />
+            </g>
+          </g>
+          <text x="90" y="46" class="node-title">Data and file systems</text>
+          <text x="90" y="68" class="node-sub">LocalDB, PostgreSQL, SQLite, GDrive</text>
+        </g>
+
+        <g class="node-group" data-node="dev" transform="translate(820, 170)">
+          <rect class="node-box" width="280" height="100" />
+          <g transform="translate(24, 24)">
+            <rect width="52" height="52" rx="12" fill="#f05032" fill-opacity="0.12" />
+            <g transform="translate(26, 26)">
+              <rect x="-12" y="-12" width="24" height="24" rx="4" transform="rotate(45)" fill="#f05032" />
+              <circle cx="0" cy="-6" r="2.6" fill="#ffffff" />
+              <circle cx="0" cy="6" r="2.6" fill="#ffffff" />
+              <circle cx="6.5" cy="0" r="2.6" fill="#ffffff" />
+              <path d="M0 -6 L0 6 M0 -4 L6.5 0" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" />
+            </g>
+          </g>
+          <text x="90" y="46" class="node-title">Development tools</text>
+          <text x="90" y="68" class="node-sub">Git, Sentry, etc.</text>
+        </g>
+
+        <g class="node-group" data-node="prod" transform="translate(820, 306)">
+          <rect class="node-box" width="280" height="100" />
+          <g transform="translate(24, 24)">
+            <rect width="52" height="52" rx="12" fill="#2563eb" fill-opacity="0.12" />
+            <g transform="translate(13, 13)">
+              <rect x="0" y="0" width="11" height="11" rx="3" fill="#2563eb" />
+              <rect x="15" y="0" width="11" height="11" rx="3" fill="#10b981" />
+              <rect x="0" y="15" width="11" height="11" rx="3" fill="#f59e0b" />
+              <rect x="15" y="15" width="11" height="11" rx="3" fill="#ef4444" />
+            </g>
+          </g>
+          <text x="90" y="46" class="node-title">Productivity tools</text>
+          <text x="90" y="68" class="node-sub">Slack, Google Maps, etc.</text>
+        </g>
+
+        <text x="160" y="438" text-anchor="middle" class="col-label">AI Applications</text>
+        <text x="960" y="438" text-anchor="middle" class="col-label">Data Sources and Tools</text>
+        <text x="358" y="392" text-anchor="middle" class="flow-label">Bidirectional</text>
+        <text x="358" y="407" text-anchor="middle" class="flow-label">data flow</text>
+        <text x="762" y="392" text-anchor="middle" class="flow-label">Bidirectional</text>
+        <text x="762" y="407" text-anchor="middle" class="flow-label">data flow</text>
+      </svg>
+    </div>
+
+    <div class="legend">
+      <div class="legend-items">
+        <span class="legend-item"><span class="dot req"></span> Request / Tool Call</span>
+        <span class="legend-item"><span class="dot res"></span> Context / Data Response</span>
+        <span class="legend-item"><span class="dot err"></span> Custom Glue Code (Without MCP)</span>
+      </div>
+      <div id="status-info">Click any node to highlight its data flow path</div>
+    </div>
+
+
+    <!-- NEW SECTION: Detailed MCP Architecture -->
+    <section class="arch-card" id="archCard" aria-label="Detailed Architecture of MCP">
+      <div class="arch-header">
+        <span class="pill success">Detailed Architecture</span>
+        <h2>4. Detailed Architecture: Client, Protocol, Servers &amp; Service Provider</h2>
+        <p>
+          Inside the universal <strong>USB-C Cable</strong> architecture, an <strong>LLM</strong> embeds an <strong>MCP Client</strong> that communicates over the standardized <strong>MCP Protocol</strong> with one or more <strong>MCP Servers</strong>. Each server exposes <strong>Tools</strong> to talk to external services (<strong>A, B, C</strong>), and the entire server-and-service stack is <strong>managed by the Service Provider</strong>.
+        </p>
+      </div>
+
+      <div class="arch-diagram-wrap">
+        <svg id="archSvg" viewBox="0 0 1060 320" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrowBlueArch" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--mcp-border)" />
+            </marker>
+            <marker id="arrowAmberArch" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--amber)" />
+            </marker>
+
+            <!-- Architecture Flow Paths -->
+            <path id="arch-proto" d="M 248 134 L 418 134" />
+            <path id="arch-a" d="M 558 118 L 656 56" />
+            <path id="arch-b" d="M 558 134 L 656 134" />
+            <path id="arch-c" d="M 558 150 L 656 212" />
+          </defs>
+
+          <!-- Dashed "Managed By Service Provider" Enclosure -->
+          <rect x="394" y="16" width="434" height="240" rx="16" fill="var(--provider-soft)" fill-opacity="0.45" stroke="var(--provider-accent)" stroke-width="1.8" stroke-dasharray="7 6" />
+          <text x="611" y="294" text-anchor="middle" font-size="13" font-weight="800" fill="var(--provider-accent)">Managed by Service Provider</text>
+          <path d="M 418 264 Q 611 280 804 264" fill="none" stroke="var(--provider-accent)" stroke-width="2" stroke-linecap="round" />
+
+          <!-- USB-C Cable Label -->
+          <g transform="translate(333, 66)">
+            <rect x="-58" y="-14" width="116" height="26" rx="13" fill="var(--danger-soft)" stroke="var(--danger-border)" stroke-width="1.2" />
+            <text x="0" y="3" text-anchor="middle" font-size="11" font-weight="800" fill="var(--danger)">USB-C Cable</text>
+          </g>
+
+          <!-- Wires -->
+          <use href="#arch-proto" class="arch-wire protocol" marker-start="url(#arrowBlueArch)" marker-end="url(#arrowBlueArch)" />
+          <use href="#arch-a" class="arch-wire" marker-start="url(#arrowAmberArch)" marker-end="url(#arrowAmberArch)" />
+          <use href="#arch-b" class="arch-wire" marker-start="url(#arrowAmberArch)" marker-end="url(#arrowAmberArch)" />
+          <use href="#arch-c" class="arch-wire" marker-start="url(#arrowAmberArch)" marker-end="url(#arrowAmberArch)" />
+
+          <!-- Moving Architecture Packets Layer -->
+          <g id="archPackets"></g>
+
+          <!-- MCP Protocol Labels -->
+          <text x="333" y="118" text-anchor="middle" font-size="11.5" font-weight="800" fill="var(--mcp-border)">MCP</text>
+          <text x="333" y="156" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text-primary)">PROTOCOL</text>
+          <line x1="292" y1="163" x2="374" y2="163" stroke="#9333ea" stroke-width="2" stroke-linecap="round" />
+
+          <!-- Left Block: LLM + MCP Client -->
+          <g transform="translate(34, 62)">
+            <rect width="214" height="144" rx="14" fill="var(--surface)" stroke="#ea580c" stroke-width="2.4" />
+            <text x="26" y="42" font-size="22" font-weight="800" fill="var(--amber)">LLM</text>
+            <text x="26" y="64" font-size="11.5" fill="var(--text-secondary)">AI Host Application</text>
+            <!-- Embedded MCP Client -->
+            <rect x="24" y="80" width="166" height="48" rx="10" fill="var(--mcp-bg)" stroke="var(--mcp-border)" stroke-width="1.8" />
+            <text x="107" y="102" text-anchor="middle" font-size="13" font-weight="800" fill="var(--mcp-border)">MCP Client</text>
+            <text x="107" y="118" text-anchor="middle" font-size="10" fill="var(--text-secondary)">Initiates &amp; routes requests</text>
+          </g>
+
+          <!-- Middle Block: MCP Servers -->
+          <g transform="translate(418, 96)">
+            <rect width="140" height="76" rx="12" fill="var(--surface)" stroke="#ea580c" stroke-width="2.4" />
+            <text x="70" y="34" text-anchor="middle" font-size="15" font-weight="800" fill="var(--provider-accent)">MCP</text>
+            <text x="70" y="54" text-anchor="middle" font-size="13" font-weight="800" fill="var(--provider-accent)">SERVERS</text>
+            <text x="70" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="#9333ea">Exposes Tools →</text>
+          </g>
+
+          <!-- Right Blocks: Tools / External Services A, B, C -->
+          <g transform="translate(656, 32)">
+            <rect width="148" height="48" rx="10" fill="var(--surface)" stroke="#ea580c" stroke-width="2" />
+            <text x="74" y="29" text-anchor="middle" font-size="15" font-weight="800" fill="var(--amber)">Service A</text>
+          </g>
+          <g transform="translate(656, 110)">
+            <rect width="148" height="48" rx="10" fill="var(--surface)" stroke="#ea580c" stroke-width="2" />
+            <text x="74" y="29" text-anchor="middle" font-size="15" font-weight="800" fill="var(--amber)">Service B</text>
+          </g>
+          <g transform="translate(656, 188)">
+            <rect width="148" height="48" rx="10" fill="var(--surface)" stroke="#ea580c" stroke-width="2" />
+            <text x="74" y="29" text-anchor="middle" font-size="15" font-weight="800" fill="var(--amber)">Service C</text>
+          </g>
+
+          <!-- Far Right: Service Provider Badge -->
+          <g transform="translate(854, 96)">
+            <rect width="176" height="76" rx="12" fill="var(--surface)" stroke="var(--provider-accent)" stroke-width="2" />
+            <text x="88" y="34" text-anchor="middle" font-size="14" font-weight="800" fill="var(--amber)">SERVICE</text>
+            <text x="88" y="53" text-anchor="middle" font-size="14" font-weight="800" fill="var(--amber)">PROVIDER</text>
+            <line x1="28" y1="62" x2="148" y2="62" stroke="var(--provider-accent)" stroke-width="2.2" stroke-linecap="round" />
+          </g>
+          <line x1="828" y1="134" x2="854" y2="134" stroke="var(--provider-accent)" stroke-width="2" stroke-dasharray="4 4" />
+        </svg>
+      </div>
+
+      <!-- Component Breakdown Cards -->
+      <div class="arch-components">
+        <div class="arch-comp-box client">
+          <h3>1. LLM &amp; MCP Client</h3>
+          <p>Lives inside the AI host app (e.g., Claude Desktop, VS Code). Maintains the connection and translates model intent into protocol requests.</p>
+        </div>
+        <div class="arch-comp-box">
+          <h3>2. MCP Protocol</h3>
+          <p>Acts like the universal <strong>USB-C cable</strong> between the client and server, defining a standard bidirectional message format.</p>
+        </div>
+        <div class="arch-comp-box server">
+          <h3>3. MCP Server → Tools</h3>
+          <p>Wraps and exposes capabilities (<strong>Tools</strong>) to Services A, B, and C so any MCP client can discover and invoke them uniformly.</p>
+        </div>
+        <div class="arch-comp-box provider">
+          <h3>4. Service Provider</h3>
+          <p>Owns and manages the MCP server alongside underlying Services A, B, and C—updating APIs internally without breaking AI clients.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: Workflow & Primitives Architecture -->
+    <section class="workflow-card" id="workflowCard" aria-label="MCP Workflow and Primitives Architecture">
+      <div class="workflow-header">
+        <span class="pill">Execution Flow &amp; Primitives</span>
+        <h2>5. Detailed Execution Architecture: Resources, Tools &amp; Prompts Flow</h2>
+        <p>
+          How <strong>Input</strong> enters the <strong>MCP Host</strong> (e.g., IDE / Claude Desktop) with its embedded <strong>MCP Client</strong>, discovers <strong>Tools, Resources &amp; Prompts</strong> from <strong>MCP Servers</strong>, negotiates with the <strong>LLM</strong>, executes the selected tool against <strong>DB / APIs</strong>, and returns the final <strong>Output</strong>.
+        </p>
+      </div>
+
+
+      <div class="workflow-toolbar" id="workflowToolbar">
+        <div class="workflow-step-pills">
+          <button type="button" class="wf-step-btn active" id="wfModeSeq">Sequential Loop</button>
+          <button type="button" class="wf-step-btn" id="wfStepBtn1">1. Input &amp; Sync</button>
+          <button type="button" class="wf-step-btn" id="wfStepBtn2">2. Questions + Tools → LLM</button>
+          <button type="button" class="wf-step-btn" id="wfStepBtn3">3. Tool Call → DB/API</button>
+          <button type="button" class="wf-step-btn" id="wfStepBtn4">4. Context &amp; Output</button>
+        </div>
+        <div class="workflow-status" id="workflowStatus">Step 1/4: Input enters MCP Host &amp; MCP Client syncs Tools, Resources &amp; Prompts</div>
+      </div>
+
+      <div class="workflow-diagram-wrap">
+        <svg id="workflowSvg" viewBox="0 0 1120 470" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 1 L 9 5 L 1 9 z" fill="#a855f7" />
+            </marker>
+            <marker id="arrOrange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 1 L 9 5 L 1 9 z" fill="#f97316" />
+            </marker>
+            <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 1 1 L 9 5 L 1 9 z" fill="#22c55e" />
+            </marker>
+            <marker id="arrYellow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 1 1 L 9 5 L 1 9 z" fill="#eab308" />
+            </marker>
+
+            <!-- Paths -->
+            <path id="wf-input" d="M 220 12 L 220 82" />
+            <path id="wf-output" d="M 960 156 L 1072 156" />
+            <path id="wf-ctx-arc" d="M 260 86 Q 505 -6 742 86" />
+            <path id="wf-q-tools" d="M 358 134 L 742 134" />
+            <path id="wf-which-tool" d="M 742 178 L 358 178" />
+            <path id="wf-srv-disc" d="M 205 228 L 205 322" />
+            <path id="wf-srv-exec" d="M 242 322 L 242 228" />
+            <path id="wf-db" d="M 176 398 L 128 434" />
+            <path id="wf-api" d="M 274 398 L 322 434" />
+          </defs>
+
+          <!-- IDE Side Label -->
+          <g transform="translate(26, 150)">
+            <text x="0" y="0" font-size="13" font-weight="800" fill="#22c55e">IDE / Host</text>
+            <path d="M 26 -14 L 26 -54" stroke="#22c55e" stroke-width="2.2" marker-end="url(#arrGreen)" />
+          </g>
+
+          <!-- Input Arrow -->
+          <use href="#wf-input" class="wf-wire-purple" marker-end="url(#arrPurple)" />
+          <text x="220" y="10" text-anchor="middle" font-size="13" font-weight="800" fill="#a855f7">Input (User Query)</text>
+
+          <!-- Output Arrow -->
+          <use href="#wf-output" class="wf-wire-yellow" marker-end="url(#arrYellow)" />
+          <text x="1088" y="161" font-size="14" font-weight="800" fill="#eab308">Output</text>
+
+          <!-- Context Arc (Resources & Prompts) -->
+          <use href="#wf-ctx-arc" class="wf-wire-yellow" marker-end="url(#arrYellow)" />
+          <rect x="424" y="10" width="174" height="24" rx="12" fill="var(--surface)" stroke="#eab308" stroke-width="1.4" />
+          <text x="511" y="26" text-anchor="middle" font-size="11" font-weight="800" fill="#eab308">Context (Resources &amp; Prompts)</text>
+
+          <!-- Step 2: Questions + Tools -> LLM -->
+          <use href="#wf-q-tools" class="wf-wire-orange" marker-end="url(#arrOrange)" />
+          <circle cx="550" cy="114" r="13" fill="#f97316" />
+          <text x="550" y="119" text-anchor="middle" class="step-badge">2</text>
+          <text x="550" y="152" text-anchor="middle" font-size="11.5" font-weight="700" fill="#f97316">Questions + Tools + Prompts/Resources</text>
+
+          <!-- LLM -> Which Tools to Use (DB) -->
+          <use href="#wf-which-tool" class="wf-wire-orange" marker-end="url(#arrOrange)" />
+          <text x="550" y="198" text-anchor="middle" font-size="11.5" font-weight="700" fill="#f97316">Which Tools to Use (e.g. DB / API)</text>
+
+          <!-- Step 1 & Step 3: MCP Host <-> MCP Servers -->
+          <use href="#wf-srv-disc" class="wf-wire-purple" marker-end="url(#arrPurple)" />
+          <circle cx="176" cy="276" r="13" fill="#a855f7" />
+          <text x="176" y="281" text-anchor="middle" class="step-badge">1</text>
+          <text x="122" y="280" text-anchor="middle" font-size="11.5" font-weight="800" fill="#a855f7">Tools / Res / Prompts</text>
+
+          <use href="#wf-srv-exec" class="wf-wire-green" marker-end="url(#arrGreen)" />
+          <circle cx="272" cy="276" r="13" fill="#22c55e" />
+          <text x="272" y="281" text-anchor="middle" class="step-badge">3</text>
+          <text x="386" y="280" text-anchor="middle" font-size="11.5" font-weight="800" fill="#22c55e">Call That Specific Tool &amp; Read Resource</text>
+
+          <!-- MCP Servers -> DB & API -->
+          <use href="#wf-db" class="wf-wire-green" marker-end="url(#arrGreen)" />
+          <use href="#wf-api" class="wf-wire-green" marker-end="url(#arrGreen)" />
+
+          <!-- Packets Layer -->
+          <g id="workflowPackets"></g>
+
+          <!-- MCP HOST Box (with embedded MCP Client) -->
+          <g transform="translate(82, 86)">
+            <rect width="276" height="142" rx="14" fill="var(--surface)" stroke="#38bdf8" stroke-width="2.4" />
+            <text x="24" y="42" font-size="20" font-weight="800" fill="#38bdf8">MCP HOST</text>
+            <text x="24" y="64" font-size="11.5" fill="var(--text-secondary)">Chat UI / IDE / Agent Runtime</text>
+            <rect x="148" y="24" width="110" height="54" rx="10" fill="var(--mcp-bg)" stroke="var(--mcp-border)" stroke-width="1.8" />
+            <text x="203" y="47" text-anchor="middle" font-size="12" font-weight="800" fill="var(--mcp-border)">MCP CLIENT</text>
+            <text x="203" y="64" text-anchor="middle" font-size="9.5" fill="var(--text-secondary)">1:1 Session</text>
+            <text x="24" y="106" font-size="10.5" font-weight="700" fill="#a855f7">• Prompts</text>
+            <text x="108" y="106" font-size="10.5" font-weight="700" fill="#eab308">• Resources</text>
+            <text x="24" y="126" font-size="10.5" font-weight="700" fill="#22c55e">• Tool Invocation</text>
+          </g>
+
+          <!-- LLM Box -->
+          <g transform="translate(744, 86)">
+            <rect width="216" height="142" rx="14" fill="var(--surface)" stroke="#38bdf8" stroke-width="2.4" />
+            <text x="108" y="64" text-anchor="middle" font-size="26" font-weight="800" fill="var(--text-primary)">LLM</text>
+            <text x="108" y="90" text-anchor="middle" font-size="12" fill="var(--text-secondary)">Reasoning &amp; Tool Selection</text>
+            <text x="108" y="114" text-anchor="middle" font-size="10.5" font-weight="700" fill="#f97316">Selects Tool + Args</text>
+          </g>
+
+          <!-- MCP SERVERS Box -->
+          <g transform="translate(114, 324)">
+            <rect width="224" height="74" rx="12" fill="var(--surface)" stroke="#38bdf8" stroke-width="2.4" />
+            <text x="112" y="34" text-anchor="middle" font-size="18" font-weight="800" fill="var(--text-primary)">MCP SERVERS</text>
+            <text x="112" y="56" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--provider-accent)">Tools • Resources • Prompts</text>
+          </g>
+
+          <!-- DB & API Boxes -->
+          <g transform="translate(46, 424)">
+            <rect width="128" height="38" rx="8" fill="var(--surface)" stroke="#22c55e" stroke-width="2" />
+            <text x="64" y="24" text-anchor="middle" font-size="14" font-weight="800" fill="#22c55e">DB</text>
+          </g>
+          <g transform="translate(276, 424)">
+            <rect width="128" height="38" rx="8" fill="var(--surface)" stroke="#22c55e" stroke-width="2" />
+            <text x="64" y="24" text-anchor="middle" font-size="14" font-weight="800" fill="#22c55e">API</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- 4-Step Execution Summary -->
+      <div class="step-flow-list">
+        <div class="step-card active-step" data-wf-step="1">
+          <span class="step-num">Step 1 • Discovery</span>
+          <h4>Host &amp; Client Sync</h4>
+          <p>MCP Client connects to MCP Servers to register available Tools, Resources, and Prompt templates.</p>
+        </div>
+        <div class="step-card" data-wf-step="2">
+          <span class="step-num">Step 2 • Routing</span>
+          <h4>Questions + Tools → LLM</h4>
+          <p>User input, relevant Resources/Prompts, and Tool schemas are sent to the LLM for planning.</p>
+        </div>
+        <div class="step-card" data-wf-step="3">
+          <span class="step-num">Step 3 • Execution</span>
+          <h4>Call Specific Tool</h4>
+          <p>LLM chooses which tool to use; Host delegates execution to MCP Server, which queries DB / APIs.</p>
+        </div>
+        <div class="step-card" data-wf-step="4">
+          <span class="step-num">Step 4 • Response</span>
+          <h4>Ground &amp; Output</h4>
+          <p>Tool results return as context to the LLM, producing the final grounded Output.</p>
+        </div>
+      </div>
+
+      <!-- MCP Primitives Breakdown -->
+      <div class="primitives-grid">
+        <div class="primitive-box tools">
+          <h3>Tools (Model-Controlled)</h3>
+          <p>Executable actions exposed by MCP Servers (SQL queries, API calls, file writes) invoked after LLM selection.</p>
+        </div>
+        <div class="primitive-box resources">
+          <h3>Resources (Context / Data)</h3>
+          <p>Read-only structured data (logs, schemas, docs, DB rows) attached as context to ground the LLM.</p>
+        </div>
+        <div class="primitive-box prompts">
+          <h3>Prompts (User / Workflow Templates)</h3>
+          <p>Reusable workflow templates and instructions surfaced by the Host to standardize multi-step tasks.</p>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- SECTION 6: End-to-End Sample Weather MCP Server -->
+    <section class="sample-card" id="sampleCard" aria-label="Sample Weather MCP Server Implementation">
+      <div class="sample-header">
+        <span class="pill success">End-to-End Hands-On</span>
+        <h2>6. Sample MCP Server: Weather Alerts by US State Code (CA, TX, NY)</h2>
+        <p>Complete end-to-end setup using <strong>uv</strong>, <strong>FastMCP</strong>, and the National Weather Service (<code>api.weather.gov</code>) API—exposing <code>get_weather_forecast</code> over <code>stdio</code> and testing it in <strong>MCP Inspector</strong>.</p>
+      </div>
+      <div class="steps-timeline">
+        <div class="e2e-step"><div class="num">Phase 1 • Setup uv &amp; Venv</div><h3>Install uv &amp; Init Project</h3><p>Install <code>uv</code> in PowerShell, add <code>.local\bin</code> to <code>PATH</code>, create/activate <code>.venv</code>, and run <code>uv init mcpsample</code>.</p></div>
+        <div class="e2e-step"><div class="num">Phase 2 • Dependencies &amp; Server</div><h3>Install MCP CLI &amp; Write Code</h3><p>Run <code>uv pip install "mcp[cli]" httpx</code> and create <code>server/wheather.py</code> with <code>@mcp.tool("get_weather_forecast")</code>.</p></div>
+        <div class="e2e-step"><div class="num">Phase 3 • Run &amp; Inspect</div><h3>Launch MCP Inspector</h3><p>Run <code>uv run mcp dev .\server\wheather.py</code>, open Inspector (<code>127.0.0.1:6274</code>), and pass <code>CA</code>, <code>TX</code>, or <code>NY</code>.</p></div>
+      </div>
+      <div class="sample-grid">
+        <div class="tree-box"><div class="box-topbar"><span>Folder Structure (samplemcp)</span><button type="button" class="copy-btn" data-copy="treeCode">Copy</button></div><pre class="code-block" id="treeCode">samplemcp/
+├── .venv/
+├── server/
+│   ├── __pycache__/
+│   └── wheather.py
+├── src/
+├── .gitignore
+├── .python-version
+├── pyproject.toml
+├── README.md
+└── uv.lock</pre></div>
+        <div class="code-box"><div class="box-topbar"><span>End-to-End Terminal Commands</span><button type="button" class="copy-btn" data-copy="cmdCode">Copy</button></div><pre class="code-block" id="cmdCode">powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+$env:Path = "C:\Users\ravik\.local\bin;$env:Path"
+uv venv
+.\.venv\Scripts\activate
+uv init mcpsample
+cd mcpsample
+mkdir server
+uv pip install "mcp[cli]" httpx
+uv run mcp dev .\server\wheather.py</pre></div>
+      </div>
+      <div class="code-box"><div class="box-topbar"><span>server/wheather.py</span><button type="button" class="copy-btn" data-copy="pyCode">Copy</button></div><pre class="code-block" id="pyCode">from typing import Dict, Any
+import httpx
+from mcp.server.fastmcp import FastMCP
+
+mcp = FastMCP("weather")
+NWS_API_BASE = "https://api.weather.gov"
+USER_AGENT = "weather-app/1.0"
+
+async def get_weather(state: str) -> Dict[str, Any]:
+    state_code = state.strip().upper()
+    url = f"{NWS_API_BASE}/alerts/active/area/{state_code}"
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/geo+json"}
+    async with httpx.AsyncClient() as client:
+        response = await client.get(url, headers=headers, timeout=30.0)
+        response.raise_for_status()
+        return response.json()
+
+def format_alert(feature: Dict[str, Any]) -> str:
+    props = feature.get("properties", {})
+    return (
+        f"Alert: {props.get('event', 'Unknown Event')}\n"
+        f"Headline: {props.get('headline', 'No headline provided.')}\n"
+        f"Description: {props.get('description', 'No description provided.')}\n"
+        f"Instructions: {props.get('instruction', 'No instructions provided.')}"
+    )
+
+@mcp.tool("get_weather_forecast")
+async def get_alert(state: str) -> str:
+    """Fetches and formats active weather alerts for a two-letter US state code (e.g., CA, TX, NY)."""
+    try:
+        weather_data = await get_weather(state)
+        alerts = weather_data.get("features", [])
+        if not alerts:
+            return f"No active weather alerts for {state.strip().upper()}."
+        return "\n\n---\n\n".join(format_alert(alert) for alert in alerts)
+    except httpx.HTTPStatusError as e:
+        return f"HTTP error occurred: {e.response.status_code} - {e.response.text}"
+    except Exception as e:
+        return f"An error occurred: {str(e)}"
+
+if __name__ == "__main__":
+    mcp.run(transport="stdio")</pre></div>
+      <div class="simulator-box">
+        <div class="box-topbar" style="border:none;background:transparent;padding:0;"><span>Interactive MCP Inspector Simulation — Tool: <code>get_weather_forecast(state)</code></span></div>
+        <div class="sim-controls">
+          <label for="stateInput" style="font-size:0.84rem;font-weight:700;">State Code:</label>
+          <input id="stateInput" class="sim-input" type="text" maxlength="2" value="CA" />
+          <button type="button" class="active" id="runToolBtn">Invoke Tool</button>
+          <button type="button" data-preset="CA">CA</button>
+          <button type="button" data-preset="TX">TX</button>
+          <button type="button" data-preset="NY">NY</button>
+        </div>
+        <div class="sim-output" id="simOutput">JSON-RPC Request:
+{"jsonrpc":"2.0","method":"tools/call","params":{"name":"get_weather_forecast","arguments":{"state":"CA"}}}
+
+MCP Server Response (stdio):
+Alert: Wind Advisory
+Headline: Southwest winds 20 to 30 mph with gusts up to 45 mph in CA.</div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    const svgNS = "http://www.w3.org/2000/svg";
+    let isPlaying = true;
+    let speedMultiplier = 1;
+    let selectedNode = null;
+
+    // 1. Main MCP Hub Packets
+    const paths = [
+      { id: "path-chat", node: "chat", label: "Chat interface (Claude Desktop, LibreChat) ⇄ MCP" },
+      { id: "path-ide", node: "ide", label: "IDEs & editors (VS Code, Claude Code, Goose) ⇄ MCP" },
+      { id: "path-other", node: "other", label: "Other AI apps (5ire, Superinterface) ⇄ MCP" },
+      { id: "path-db", node: "db", label: "MCP ⇄ Data & file systems (LocalDB, PostgreSQL, SQLite, GDrive)" },
+      { id: "path-dev", node: "dev", label: "MCP ⇄ Development tools (Git, Sentry)" },
+      { id: "path-prod", node: "prod", label: "MCP ⇄ Productivity tools (Slack, Google Maps)" }
+    ];
+
+    const packetsLayer = document.getElementById("packets");
+    const packets = [];
+
+    paths.forEach((p, idx) => {
+      const pathEl = document.getElementById(p.id);
+      const length = pathEl.getTotalLength();
+
+      const cReq = document.createElementNS(svgNS, "circle");
+      cReq.setAttribute("r", "5.5");
+      cReq.setAttribute("fill", "var(--packet-req)");
+      cReq.setAttribute("filter", "url(#packetGlow)");
+      packetsLayer.appendChild(cReq);
+      packets.push({ el: cReq, pathEl, length, node: p.node, progress: (idx * 0.19) % 1, dir: 1, baseSpeed: 0.28 + (idx % 3) * 0.04 });
+
+      const cRes = document.createElementNS(svgNS, "circle");
+      cRes.setAttribute("r", "5.5");
+      cRes.setAttribute("fill", "var(--packet-res)");
+      cRes.setAttribute("filter", "url(#packetGlow)");
+      packetsLayer.appendChild(cRes);
+      packets.push({ el: cRes, pathEl, length, node: p.node, progress: (0.5 + idx * 0.19) % 1, dir: -1, baseSpeed: 0.26 + ((idx + 1) % 3) * 0.04 });
+    });
+
+    // 2. Spaghetti (Without MCP) Packets
+    const spaghettiLayer = document.getElementById("spaghettiPackets");
+    const spaghettiPackets = [];
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j < 3; j++) {
+        const pathEl = document.getElementById(`sp-${i}-${j}`);
+        const length = pathEl.getTotalLength();
+        const dot = document.createElementNS(svgNS, "circle");
+        dot.setAttribute("r", "3.6");
+        dot.setAttribute("fill", "var(--danger)");
+        spaghettiLayer.appendChild(dot);
+        spaghettiPackets.push({
+          el: dot,
+          pathEl,
+          length,
+          progress: ((i * 3 + j) * 0.13) % 1,
+          dir: (i + j) % 2 === 0 ? 1 : -1,
+          baseSpeed: 0.22 + ((i + j) % 3) * 0.05
+        });
+      }
+    }
+
+    // 3. Detailed Architecture Packets
+    const archLayer = document.getElementById("archPackets");
+    const archDefs = [
+      { id: "arch-proto", reqColor: "var(--packet-req)", resColor: "var(--packet-res)", speed: 0.32 },
+      { id: "arch-a", reqColor: "var(--amber)", resColor: "var(--provider-accent)", speed: 0.36 },
+      { id: "arch-b", reqColor: "var(--amber)", resColor: "var(--provider-accent)", speed: 0.30 },
+      { id: "arch-c", reqColor: "var(--amber)", resColor: "var(--provider-accent)", speed: 0.34 }
+    ];
+    const archPackets = [];
+    archDefs.forEach((d, idx) => {
+      const pathEl = document.getElementById(d.id);
+      const length = pathEl.getTotalLength();
+
+      const req = document.createElementNS(svgNS, "circle");
+      req.setAttribute("r", "4.5");
+      req.setAttribute("fill", d.reqColor);
+      archLayer.appendChild(req);
+      archPackets.push({ el: req, pathEl, length, progress: (idx * 0.21) % 1, dir: 1, baseSpeed: d.speed });
+
+      const res = document.createElementNS(svgNS, "circle");
+      res.setAttribute("r", "4.5");
+      res.setAttribute("fill", d.resColor);
+      archLayer.appendChild(res);
+      archPackets.push({ el: res, pathEl, length, progress: (0.5 + idx * 0.21) % 1, dir: -1, baseSpeed: d.speed });
+    });
+
+
+    // 4. Section 5 Sequential Workflow Runner (one hop after another)
+    const workflowLayer = document.getElementById("workflowPackets");
+    const workflowStatus = document.getElementById("workflowStatus");
+    const wfModeSeqBtn = document.getElementById("wfModeSeq");
+    const wfStepBtns = [
+      document.getElementById("wfStepBtn1"),
+      document.getElementById("wfStepBtn2"),
+      document.getElementById("wfStepBtn3"),
+      document.getElementById("wfStepBtn4")
+    ];
+    const wfStepCards = document.querySelectorAll(".step-card[data-wf-step]");
+
+    const wfSequence = [
+      { step: 1, id: "wf-input", color: "#a855f7", duration: 0.9, label: "Step 1/4: User Input enters MCP Host & IDE" },
+      { step: 1, id: "wf-srv-disc", color: "#a855f7", duration: 1.0, label: "Step 1/4: MCP Client discovers Tools, Resources & Prompts from MCP Servers" },
+      { step: 2, id: "wf-q-tools", color: "#f97316", duration: 1.15, label: "Step 2/4: Host sends Questions + Tools + Prompts/Resources to LLM" },
+      { step: 2, id: "wf-which-tool", color: "#f97316", duration: 1.05, label: "Step 2/4: LLM selects Which Tools to Use (DB / API)" },
+      { step: 3, id: "wf-srv-exec", color: "#22c55e", duration: 1.0, label: "Step 3/4: Host calls that specific Tool on MCP Servers" },
+      { step: 3, id: "wf-db", color: "#22c55e", duration: 0.85, label: "Step 3/4: MCP Server queries DB & APIs in parallel" },
+      { step: 4, id: "wf-ctx-arc", color: "#eab308", duration: 1.2, label: "Step 4/4: Grounded Context (Resources & Tool Results) returns to LLM" },
+      { step: 4, id: "wf-output", color: "#eab308", duration: 0.9, label: "Step 4/4: LLM emits final Output" }
+    ];
+
+    const wfSeqItems = wfSequence.map(item => {
+      const pathEl = document.getElementById(item.id);
+      const wireEl = document.querySelector(`#workflowSvg use[href="#${item.id}"]`);
+      const length = pathEl ? pathEl.getTotalLength() : 0;
+      const dot = document.createElementNS(svgNS, "circle");
+      dot.setAttribute("r", "6");
+      dot.setAttribute("fill", item.color);
+      dot.setAttribute("filter", "url(#packetGlow)");
+      dot.style.opacity = "0";
+      workflowLayer.appendChild(dot);
+      return { ...item, pathEl, wireEl, length, dot };
+    });
+
+    const wfApiPath = document.getElementById("wf-api");
+    const wfApiLen = wfApiPath ? wfApiPath.getTotalLength() : 0;
+    const wfApiDot = document.createElementNS(svgNS, "circle");
+    wfApiDot.setAttribute("r", "6");
+    wfApiDot.setAttribute("fill", "#22c55e");
+    wfApiDot.setAttribute("filter", "url(#packetGlow)");
+    wfApiDot.style.opacity = "0";
+    workflowLayer.appendChild(wfApiDot);
+
+    let wfAutoLoop = true;
+    let wfLockedStep = null;
+    let wfIndex = 0;
+    let wfProgress = 0;
+
+    function syncWorkflowStepUI(stepNum) {
+      workflowStatus.textContent = wfSequence[wfIndex].label;
+      wfStepCards.forEach(card => {
+        card.classList.toggle("active-step", Number(card.dataset.wfStep) === stepNum);
+      });
+      wfStepBtns.forEach((btn, idx) => {
+        btn.classList.toggle("active", !wfAutoLoop && (idx + 1) === stepNum);
+      });
+      wfModeSeqBtn.classList.toggle("active", wfAutoLoop);
+
+      const activeId = wfSequence[wfIndex].id;
+      document.querySelectorAll("#workflowSvg .wf-wire-purple, #workflowSvg .wf-wire-orange, #workflowSvg .wf-wire-green, #workflowSvg .wf-wire-yellow").forEach(w => {
+        const href = w.getAttribute("href");
+        const isMatch = href === `#${activeId}` || (activeId === "wf-db" && href === "#wf-api");
+        w.classList.toggle("wf-wire-active", isMatch);
+        w.classList.toggle("wf-wire-dim", !isMatch);
+      });
+    }
+
+    function setWorkflowStep(stepNum, autoLoop) {
+      wfAutoLoop = autoLoop;
+      wfLockedStep = autoLoop ? null : stepNum;
+      const firstIdx = wfSequence.findIndex(x => x.step === stepNum);
+      wfIndex = firstIdx >= 0 ? firstIdx : 0;
+      wfProgress = 0;
+      syncWorkflowStepUI(stepNum);
+    }
+
+    wfModeSeqBtn.addEventListener("click", () => setWorkflowStep(1, true));
+    wfStepBtns.forEach((btn, idx) => {
+      btn.addEventListener("click", () => setWorkflowStep(idx + 1, false));
+    });
+    wfStepCards.forEach(card => {
+      card.addEventListener("click", () => setWorkflowStep(Number(card.dataset.wfStep), false));
+    });
+    syncWorkflowStepUI(1);
+
+    let lastTime = performance.now();
+    function animate(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (isPlaying) {
+        packets.forEach(pkt => {
+          pkt.progress += dt * pkt.baseSpeed * speedMultiplier * pkt.dir;
+          if (pkt.progress > 1) pkt.progress -= 1;
+          if (pkt.progress < 0) pkt.progress += 1;
+        });
+        spaghettiPackets.forEach(pkt => {
+          pkt.progress += dt * pkt.baseSpeed * speedMultiplier * pkt.dir;
+          if (pkt.progress > 1) pkt.progress -= 1;
+          if (pkt.progress < 0) pkt.progress += 1;
+        });
+        archPackets.forEach(pkt => {
+          pkt.progress += dt * pkt.baseSpeed * speedMultiplier * pkt.dir;
+          if (pkt.progress > 1) pkt.progress -= 1;
+          if (pkt.progress < 0) pkt.progress += 1;
+        });
+        const cur = wfSequence[wfIndex];
+        wfProgress += (dt * speedMultiplier) / cur.duration;
+        if (wfProgress >= 1) {
+          wfProgress = 0;
+          if (wfAutoLoop) {
+            wfIndex = (wfIndex + 1) % wfSequence.length;
+          } else {
+            const sameStepIndices = wfSequence
+              .map((item, i) => (item.step === wfLockedStep ? i : -1))
+              .filter(i => i >= 0);
+            const pos = sameStepIndices.indexOf(wfIndex);
+            wfIndex = sameStepIndices[(pos + 1) % sameStepIndices.length];
+          }
+          syncWorkflowStepUI(wfSequence[wfIndex].step);
+        }
+      }
+
+      packets.forEach(pkt => {
+        const pt = pkt.pathEl.getPointAtLength(pkt.progress * pkt.length);
+        pkt.el.setAttribute("cx", pt.x);
+        pkt.el.setAttribute("cy", pt.y);
+        pkt.el.style.opacity = selectedNode && selectedNode !== pkt.node ? "0.15" : "1";
+      });
+
+      spaghettiPackets.forEach(pkt => {
+        const pt = pkt.pathEl.getPointAtLength(pkt.progress * pkt.length);
+        pkt.el.setAttribute("cx", pt.x);
+        pkt.el.setAttribute("cy", pt.y);
+      });
+
+      archPackets.forEach(pkt => {
+        const pt = pkt.pathEl.getPointAtLength(pkt.progress * pkt.length);
+        pkt.el.setAttribute("cx", pt.x);
+        pkt.el.setAttribute("cy", pt.y);
+      });
+      wfSeqItems.forEach((item, i) => {
+        if (!item.pathEl) return;
+        if (i === wfIndex) {
+          const pt = item.pathEl.getPointAtLength(wfProgress * item.length);
+          item.dot.setAttribute("cx", pt.x);
+          item.dot.setAttribute("cy", pt.y);
+          item.dot.style.opacity = "1";
+        } else {
+          item.dot.style.opacity = "0";
+        }
+      });
+      if (wfApiPath && wfSequence[wfIndex].id === "wf-db") {
+        const ptApi = wfApiPath.getPointAtLength(wfProgress * wfApiLen);
+        wfApiDot.setAttribute("cx", ptApi.x);
+        wfApiDot.setAttribute("cy", ptApi.y);
+        wfApiDot.style.opacity = "1";
+      } else {
+        wfApiDot.style.opacity = "0";
+      }
+
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+
+    // Controls
+    const togglePlayBtn = document.getElementById("togglePlay");
+    const canvasCard = document.getElementById("canvasCard");
+    const usbcCard = document.getElementById("usbcCard");
+    const whyCard = document.getElementById("whyCard");
+    const archCard = document.getElementById("archCard");
+    const workflowCard = document.getElementById("workflowCard");
+    togglePlayBtn.addEventListener("click", () => {
+      isPlaying = !isPlaying;
+      togglePlayBtn.textContent = isPlaying ? "Pause" : "Play";
+      togglePlayBtn.classList.toggle("active", isPlaying);
+      canvasCard.classList.toggle("paused", !isPlaying);
+      usbcCard.classList.toggle("paused", !isPlaying);
+      whyCard.classList.toggle("paused", !isPlaying);
+      archCard.classList.toggle("paused", !isPlaying);
+      workflowCard.classList.toggle("paused", !isPlaying);
+    });
+
+    const speedButtons = [
+      { id: "speedSlow", val: 0.5 },
+      { id: "speedNormal", val: 1 },
+      { id: "speedFast", val: 2 }
+    ];
+    speedButtons.forEach(sb => {
+      document.getElementById(sb.id).addEventListener("click", () => {
+        speedMultiplier = sb.val;
+        speedButtons.forEach(b => document.getElementById(b.id).classList.remove("active"));
+        document.getElementById(sb.id).classList.add("active");
+      });
+    });
+
+    const themeToggle = document.getElementById("themeToggle");
+    themeToggle.addEventListener("click", () => {
+      const isDark = document.body.classList.toggle("dark");
+      themeToggle.textContent = isDark ? "Light Mode" : "Dark Mode";
+    });
+
+
+    // Section 6: Copy buttons & Weather Tool Simulator
+    document.querySelectorAll(".copy-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const target = document.getElementById(btn.dataset.copy);
+        if (!target) return;
+        try {
+          await navigator.clipboard.writeText(target.textContent);
+          const prev = btn.textContent;
+          btn.textContent = "Copied!";
+          setTimeout(() => { btn.textContent = prev; }, 1200);
+        } catch (_) {}
+      });
+    });
+
+    const stateInput = document.getElementById("stateInput");
+    const runToolBtn = document.getElementById("runToolBtn");
+    const simOutput = document.getElementById("simOutput");
+
+    const sampleAlerts = {
+      CA: "Alert: Wind Advisory\nHeadline: Southwest winds 20 to 30 mph with gusts up to 45 mph in CA.\nDescription: Gusty winds could blow around unsecured objects.\nInstructions: Use extra caution when driving, especially high-profile vehicles.",
+      TX: "Alert: Flood Watch\nHeadline: Flood Watch issued for central and eastern TX.\nDescription: Excessive rainfall may result in flooding of rivers and creeks.\nInstructions: Monitor forecasts and be prepared to take action.",
+      NY: "Alert: Winter Weather Advisory\nHeadline: Snow accumulations of 3 to 5 inches expected across upstate NY.\nDescription: Plan on slippery road conditions during the evening commute.\nInstructions: Slow down and allow extra travel time."
+    };
+
+    function renderSim(code) {
+      const clean = (code || "CA").trim().toUpperCase();
+      stateInput.value = clean;
+      const body = sampleAlerts[clean] || `No active weather alerts for ${clean}. (Live call: GET https://api.weather.gov/alerts/active/area/${clean})`;
+      simOutput.textContent =
+`JSON-RPC Request:
+{"jsonrpc":"2.0","method":"tools/call","params":{"name":"get_weather_forecast","arguments":{"state":"${clean}"}}}
+
+MCP Server Response (stdio):
+${body}`;
+    }
+
+    runToolBtn.addEventListener("click", () => renderSim(stateInput.value));
+    document.querySelectorAll("[data-preset]").forEach(btn => {
+      btn.addEventListener("click", () => renderSim(btn.dataset.preset));
+    });
+
+    // Node Selection
+    const statusInfo = document.getElementById("status-info");
+    const nodeGroups = document.querySelectorAll(".node-group");
+    nodeGroups.forEach(group => {
+      group.addEventListener("click", () => {
+        const nodeKey = group.dataset.node;
+        if (selectedNode === nodeKey) {
+          selectedNode = null;
+          nodeGroups.forEach(g => g.classList.remove("selected"));
+          document.querySelectorAll(".wire").forEach(w => w.classList.remove("highlight", "dim"));
+          statusInfo.textContent = "Click any node to highlight its data flow path";
+        } else {
+          selectedNode = nodeKey;
+          nodeGroups.forEach(g => g.classList.toggle("selected", g.dataset.node === nodeKey));
+          paths.forEach(p => {
+            const wire = document.getElementById("wire-" + p.node);
+            wire.classList.toggle("highlight", p.node === nodeKey);
+            wire.classList.toggle("dim", p.node !== nodeKey);
+          });
+          const info = paths.find(p => p.node === nodeKey);
+          statusInfo.textContent = info ? info.label : "";
+        }
+      });
+    });
+  </script>
+</body>
+</html>
